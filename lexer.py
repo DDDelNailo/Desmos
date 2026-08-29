@@ -5,18 +5,72 @@ OPERATORS: set[str] = set("+-*/^=<>")
 OPERATORS_BIG: set[str] = set([">=", "<="])
 PARENTHESES: set[str] = set("()")
 LETTERS: set[str] = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
-STD_CONSTANTS: set[str] = set(["pi", "e"])
-STD_FUNCTIONS: set[str] = set(
-    [
-        "sin",
-        "cos",
-        "tan",
-        "sqrt",
-        "abs",
-        "log",
-        "ln",
-    ]
-)
+STD_CONSTANTS: set[str] = {"pi", "e", "tau"}
+STD_FUNCTIONS: set[str] = {
+    # Trigonometric
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    # Inverse Trigonometric
+    "asin",
+    "acos",
+    "atan",
+    "acot",
+    "asec",
+    "acsc",
+    "arcsin",
+    "arccos",
+    "arctan",
+    "arccot",
+    "arcsec",
+    "arccsc",
+    # Hyperbolic
+    "sinh",
+    "cosh",
+    "tanh",
+    "coth",
+    "sech",
+    "csch",
+    # Inverse Hyperbolic
+    "asinh",
+    "acosh",
+    "atanh",
+    "acoth",
+    "asech",
+    "acsch",
+    "arcsinh",
+    "arccosh",
+    "arctanh",
+    "arccoth",
+    "arcsech",
+    "arccsch",
+    # Exponential & Logarithmic
+    "exp",
+    "log",
+    "ln",
+    # Powers & Roots
+    "sqrt",
+    "cbrt",
+    # Rounding & Misc
+    "abs",
+    "floor",
+    "ceil",
+    "round",
+    "trunc",
+    "sign",
+    "sgn",
+    # Aggregation & Special
+    "min",
+    "max",
+    "sum",
+    "prod",
+    "factorial",
+    "fact",
+    "gamma",
+}
 STD_IDENTIFIERS: set[str] = STD_CONSTANTS.union(STD_FUNCTIONS)
 
 
@@ -41,6 +95,8 @@ class TType(Enum):
     # Parentheses
     LPAREN = auto()
     RPAREN = auto()
+    # Delimiters
+    COMMA = auto()
     # Misc
     END = auto()
 
@@ -180,6 +236,10 @@ class Lexer:
                         self.consume(),
                     )
                 )
+                continue
+
+            if curr_char == ",":
+                self.tokens.append(T(TType.COMMA, self.consume()))
                 continue
 
             if curr_char in LETTERS:

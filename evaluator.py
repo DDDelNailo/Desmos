@@ -1,5 +1,5 @@
 import math
-from typing import Any, Dict, Union, Callable
+from typing import Any, cast
 
 from lexer import T
 from parser import (
@@ -17,21 +17,75 @@ from parser import (
 class Evaluator:
     """Recursively evaluates an AST node into numerical values or callable functions."""
 
-    def __init__(
-        self, variables: Dict[str, Union[float, Callable[[float], float]]]
-    ) -> None:
-        self.env = variables
+    def __init__(self, variables: dict[str, Any]) -> None:
+        self.env: dict[str, Any] = variables
         self.env.update(
             {
                 "pi": math.pi,
                 "e": math.e,
+                "tau": math.tau,
+                # Trigonometric
                 "sin": math.sin,
                 "cos": math.cos,
                 "tan": math.tan,
-                "sqrt": math.sqrt,
-                "abs": abs,
+                "cot": lambda x: 1 / math.tan(x),
+                "sec": lambda x: 1 / math.cos(x),
+                "csc": lambda x: 1 / math.sin(x),
+                # Inverse Trigonometric
+                "asin": math.asin,
+                "acos": math.acos,
+                "atan": math.atan,
+                "acot": lambda x: math.atan(1 / x),
+                "asec": lambda x: math.acos(1 / x),
+                "acsc": lambda x: math.asin(1 / x),
+                "arcsin": math.asin,
+                "arccos": math.acos,
+                "arctan": math.atan,
+                "arccot": lambda x: math.atan(1 / x),
+                "arcsec": lambda x: math.acos(1 / x),
+                "arccsc": lambda x: math.asin(1 / x),
+                # Hyperbolic
+                "sinh": math.sinh,
+                "cosh": math.cosh,
+                "tanh": math.tanh,
+                "coth": lambda x: 1 / math.tanh(x),
+                "sech": lambda x: 1 / math.cosh(x),
+                "csch": lambda x: 1 / math.sinh(x),
+                "asinh": math.asinh,
+                "acosh": math.acosh,
+                "atanh": math.atanh,
+                "acoth": lambda x: math.atanh(1 / x),
+                "asech": lambda x: math.acosh(1 / x),
+                "acsch": lambda x: math.asinh(1 / x),
+                "arcsinh": math.asinh,
+                "arccosh": math.acosh,
+                "arctanh": math.atanh,
+                "arccoth": lambda x: math.atanh(1 / x),
+                "arcsech": lambda x: math.acosh(1 / x),
+                "arccsch": lambda x: math.asinh(1 / x),
+                # Exponential & Logarithmic
+                "exp": math.exp,
                 "log": math.log10,
                 "ln": math.log,
+                # Powers & Roots
+                "sqrt": math.sqrt,
+                "cbrt": math.cbrt,
+                # Rounding & Misc
+                "abs": abs,
+                "floor": math.floor,
+                "ceil": math.ceil,
+                "round": round,
+                "trunc": math.trunc,
+                "sign": lambda x: 1.0 if x > 0 else (-1.0 if x < 0 else 0.0),
+                "sgn": lambda x: 1.0 if x > 0 else (-1.0 if x < 0 else 0.0),
+                # Aggregation & Special
+                "factorial": lambda x: float(math.factorial(int(x))),
+                "fact": lambda x: float(math.factorial(int(x))),
+                "gamma": math.gamma,
+                "min": min,
+                "max": max,
+                "sum": sum,
+                "prod": math.prod,
             }
         )
 
@@ -50,7 +104,7 @@ class Evaluator:
             var = self.env[var_name]
             if not isinstance(var, (int, float)):
                 raise TypeError(f"'{var_name}' is not a variable.")
-            return var
+            return float(var)
 
         if isinstance(node, FuncNode):
             func_name = node.name
@@ -59,8 +113,8 @@ class Evaluator:
             func = self.env[func_name]
             arg_val = self.evaluate(node.arg)
             if callable(func):
-                return func(arg_val)
-            return func * arg_val
+                return float(cast(Any, func)(arg_val))
+            return float(func * arg_val)
 
         if isinstance(node, UnaryOpNode):
             val = self.evaluate(node.operand)
