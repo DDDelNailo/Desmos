@@ -4,17 +4,32 @@ NUMBERS: set[str] = set("0123456789")
 OPERATORS: set[str] = set("+-*/^=<>")
 OPERATORS_BIG: set[str] = set([">=", "<="])
 PARENTHESES: set[str] = set("()")
+LETTERS: set[str] = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
+STANDARD_VARIABLES: set[str] = set(["pi", "e"])
+STANDARD_FUNCTIONS: set[str] = set(
+    [
+        "sin",
+        "cos",
+        "tan",
+        "sqrt",
+        "abs",
+    ]
+)
 
 
 class TType(Enum):
     # Values
     NUM = auto()
-    # Operators
+    # Identifiers
+    IDENT = auto()
+    # Arithemetic
     PLUS = auto()
     MINUS = auto()
     MUL = auto()
     DIV = auto()
     POW = auto()
+    # Assignment
+    EQ = auto()
     # Comparison
     GT = auto()
     LT = auto()
@@ -106,24 +121,56 @@ class Lexer:
                 op = TType.DIV
             case "^":
                 op = TType.POW
+            case "=":
+                op = TType.EQ
+            case ">":
+                op = TType.GT
+            case "<":
+                op = TType.LT
             case _:
                 raise ValueError(f"Unknown operator: {curr_char}")
 
         return T(op, self.consume())
+
+    def lex_identifier(self) -> list[T]:
+        """Lexes an identifier (variable or function name) from the expression."""
+        identifier: str = ""
+        while curr_char := self.curr():
+            if curr_char in LETTERS:
+                identifier += self.consume()
+            else:
+                break
+
+        tokens: list[T] = []
+        while len(identifier) > 1:
+            if identifier in STANDARD_VARIABLES.union(STANDARD_FUNCTIONS):
+                tokens.append(T(TType.IDENT, identifier))
+                return tokens
+
+            tokens.append(T(TType.IDENT, identifier[0]))
+            identifier = identifier[1:]
+
+        tokens.append(T(TType.IDENT, identifier))
+        return tokens
 
     def tokenize(self) -> list[T]:
         """Tokenizes the expression into a list of tokens."""
         num_int: str = ""
 
         while curr_char := self.curr():
-            # print(f"Current char: {curr_char}, Position: {self.pos}")
+            if curr_char.isspace():
+                self.advance()
+                continue
+
             if curr_char in NUMBERS:
                 self.tokens.append(self.lex_number())
                 continue
-            elif curr_char in OPERATORS:
+
+            if curr_char in OPERATORS:
                 self.tokens.append(self.lex_operator())
                 continue
-            elif curr_char in PARENTHESES:
+
+            if curr_char in PARENTHESES:
                 self.tokens.append(
                     T(
                         TType.LPAREN if curr_char == "(" else TType.RPAREN,
@@ -132,7 +179,11 @@ class Lexer:
                 )
                 continue
 
-            self.advance()
+            if curr_char in LETTERS:
+                self.tokens.extend(self.lex_identifier())
+                continue
+
+            raise SyntaxError(f"Unexpected character: {curr_char}")
 
         if num_int:
             self.tokens.append(T(TType.NUM, num_int))

@@ -1,181 +1,360 @@
-from lexer import Lexer, T, TType
-from valid_exprs import valid_exprs
+import sys
+import matplotlib.pyplot as plt
+from typing import Any, Optional
 
-# from invalid_exprs import invalid_exprs
-
-
-class ASTNode:
-    """Base class for all nodes in the abstract syntax tree (AST)."""
-
-    pass
+from lexer import Lexer
+from parser import Parser, ASTNode
+from evaluator import Evaluator
 
 
-class NumNode(ASTNode):
-    """Represents a numeric literal in the AST."""
+class Environment:
+    """A persistent evaluation environment."""
 
-    def __init__(self, value: str) -> None:
-        self.value = value
+    def __init__(self, debug: bool = False):
+        self.debug = debug
+        self.variables: dict[str, Any] = {}
 
-    def __repr__(self) -> str:
-        return f"NumNode({self.value})"
+    def run(self, expression: str) -> Any:
+        """Parse and evaluate one expression in this environment."""
+        pipeline = DesmosPipeline(debug=self.debug)
+
+        ast = pipeline.process(expression)
+        if ast is None:
+            raise SyntaxError(f"Failed to parse: {expression}")
+
+        return pipeline.eval_ast(ast, self.variables)
+
+    def run_sample(
+        self,
+        expression: str,
+        var_name: str,
+        x_min: float,
+        x_max: float,
+        points: int,
+    ) -> tuple[list[float], list[float]]:
+        """Parse and sample an expression in this environment."""
+        pipeline = DesmosPipeline(debug=self.debug)
+
+        ast = pipeline.process(expression)
+        if ast is None:
+            raise SyntaxError(f"Failed to parse: {expression}")
+
+        return pipeline.sample_ast(
+            ast,
+            var_name,
+            x_min,
+            x_max,
+            points,
+            self.variables,
+        )
+
+    def __enter__(self) -> "Environment":
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException], exc_value: BaseException, traceback: Any
+    ) -> None:
+        pass
 
 
-class BinOpNode(ASTNode):
-    """Represents a binary operation (e.g., +, -, *, /) in the AST."""
+class DesmosPipeline:
+    """Coordinates lexing, parsing, evaluation, and sampling."""
 
-    def __init__(self, left: ASTNode, op: T, right: ASTNode) -> None:
-        self.left = left
-        self.op = op
-        self.right = right
+    def __init__(self, debug: bool = False):
+        self.debug = debug
 
-    def __repr__(self) -> str:
-        return f"BinOpNode({self.left}, {self.op.value}, {self.right})"
+    def process(self, expression: str) -> Optional[ASTNode]:
+        """Lex and parse a single expression."""
+        try:
+            lexer = Lexer(expression)
+            tokens = lexer.tokenize()
 
+            if self.debug:
+                print(f"[DEBUG] Tokens: {tokens}")
 
-class Parser:
-    def __init__(self, tokens: list[T]) -> None:
-        self.tokens = tokens
-        self.pos = 0
+            parser = Parser(tokens)
+            ast = parser.parse()
 
-    def curr(self) -> T:
-        """Returns the current token without consuming it."""
-        if self.pos >= len(self.tokens):
-            return T(TType.END, "")
-        return self.tokens[self.pos]
+            if self.debug:
+                print(f"[DEBUG] AST: {ast}")
 
-    def next(self) -> T:
-        """Returns the next token without consuming it."""
-        if self.pos + 1 >= len(self.tokens):
-            return T(TType.END, "")
-        return self.tokens[self.pos + 1]
+            return ast
 
-    def advance(self) -> None:
-        """Advances the position in the token list by one."""
-        self.pos += 1
+        except Exception as e:
+            print(
+                f"[ERROR] Failed to process '{expression}': {e}",
+                file=sys.stderr,
+            )
+            return None
 
-    def consume(self) -> T:
-        """Consumes the current token and returns it."""
-        token = self.curr()
-        self.advance()
-        return token
+    def eval_ast(
+        self,
+        ast: ASTNode,
+        variables: Optional[dict[str, Any]] = None,
+    ) -> Any:
+        """Evaluate an AST using the supplied environment."""
+        if variables is None:
+            variables = {}
 
-    def factor(self) -> ASTNode:
-        """Handles highest precedence: numbers and groups."""
-        token: T = self.curr()
+        evaluator = Evaluator(variables)
 
-        if token.type == TType.NUM:
-            self.consume()
-            return NumNode(token.value)
+        if self.debug:
+            print(f"[DEBUG] Variables: {variables}")
 
-        elif token.type == TType.LPAREN:
-            self.consume()
-            node = self.expr()
+        result = evaluator.evaluate(ast)
 
-            if self.curr().type != TType.RPAREN:
-                raise SyntaxError("Missing closing parenthesis")
+        if self.debug:
+            print(f"[DEBUG] Result: {result}")
 
-            self.consume()
-            return node
+        return result
 
-        raise SyntaxError(f"Unexpected token in factor: {token}")
+    def run(
+        self,
+        expression: str,
+        variables: Optional[dict[str, Any]] = None,
+    ) -> Any:
+        """Parse and evaluate one expression."""
+        ast = self.process(expression)
 
-    def unary(self) -> ASTNode:
-        """Handles unary operations (e.g., -5)."""
-        token: T = self.curr()
+        if ast is None:
+            raise SyntaxError(f"Failed to parse: {expression}")
 
-        if token.type == TType.MINUS:
-            self.consume()
-            node = self.unary()
-            return BinOpNode(NumNode("0"), token, node)
+        return self.eval_ast(ast, variables)
 
-        return self.factor()
+    def env(self) -> Environment:
+        """Create a new independent evaluation environment."""
+        return Environment(debug=self.debug)
 
-    def power(self) -> ASTNode:
-        """Handles high precedence: exponentiation."""
-        left = self.unary()
+    def run_env(self, expressions: list[str]) -> dict[str, Any]:
+        """Run multiple expressions in one shared environment."""
+        variables: dict[str, Any] = {}
+        results: dict[str, Any] = {}
 
-        while self.curr().type == TType.POW:
-            op_token = self.consume()
-            right = self.power()
-            left = BinOpNode(left, op_token, right)
+        for expression in expressions:
+            result = self.run(expression, variables)
+            results[expression] = result
 
-        return left
+        return results
 
-    def term(self) -> ASTNode:
-        """Handles mid precedence: multiplication and division."""
-        left = self.power()
+    def run_env_batch(
+        self,
+        batches: list[list[str]],
+    ) -> list[dict[str, Any]]:
+        """Run multiple batches."""
+        return [self.run_env(expressions) for expressions in batches]
 
-        while self.curr().type in (TType.MUL, TType.DIV):
-            op_token = self.consume()
-            right = self.power()
-            left = BinOpNode(left, op_token, right)
+    def run_batch(self, expressions: list[str]) -> dict[str, Any]:
+        """Run expressions independently."""
+        results: dict[str, Any] = {}
 
-        return left
+        print(f"=== Running Batch Test ({len(expressions)} expressions) ===")
 
-    def expr(self) -> ASTNode:
-        """Handles lowest precedence: addition and subtraction."""
-        left: ASTNode = self.term()
+        for idx, expression in enumerate(expressions, 1):
+            print(f"\n[{idx}/{len(expressions)}] Expr: {expression}")
 
-        while self.curr().type in (
-            TType.PLUS,
-            TType.MINUS,
-        ):
-            op_token = self.consume()
-            right: ASTNode = self.term()
-            left = BinOpNode(left, op_token, right)
+            try:
+                result = self.run(expression)
+                results[expression] = result
 
-        return left
+                print(f"[{idx}/{len(expressions)}] Result: {result}")
 
-    def parse(self) -> ASTNode:
-        """Parses the tokens into an abstract syntax tree (AST)."""
-        node = self.expr()
+            except Exception as e:
+                print(f"[ERROR] Failed: {e}")
+                results[expression] = None
 
-        if self.curr().type == TType.END:
-            return node
+        return results
 
-        raise SyntaxError(f"Unexpected token at end: {self.curr()}")
+    def sample_ast(
+        self,
+        ast: ASTNode,
+        var_name: str,
+        x_min: float,
+        x_max: float,
+        points: int,
+        variables: Optional[dict[str, Any]] = None,
+    ) -> tuple[list[float], list[float]]:
+        """Sample an AST over a range of values."""
+
+        if points < 2:
+            raise ValueError("points must be at least 2")
+
+        env = {} if variables is None else dict(variables)
+
+        step = (x_max - x_min) / (points - 1)
+
+        x_values = [x_min + i * step for i in range(points)]
+        y_values: list[float] = []
+
+        evaluator = Evaluator(env)
+
+        for x in x_values:
+            evaluator.env[var_name] = x
+
+            try:
+                y = evaluator.evaluate(ast)
+                y_values.append(float(y))
+            except Exception:
+                y_values.append(float("nan"))
+
+        return x_values, y_values
+
+    def sample(
+        self,
+        expression: str,
+        var_name: str,
+        x_min: float,
+        x_max: float,
+        points: int,
+        variables: Optional[dict[str, Any]] = None,
+    ) -> tuple[list[float], list[float]]:
+        """Parse and sample an expression."""
+
+        ast = self.process(expression)
+
+        if ast is None:
+            raise SyntaxError(f"Failed to parse: {expression}")
+
+        return self.sample_ast(
+            ast,
+            var_name,
+            x_min,
+            x_max,
+            points,
+            variables,
+        )
+
+    def plot(
+        self,
+        xs: list[float],
+        ys: list[float],
+        expression: str,
+    ) -> None:
+        """Samples and plots an expression with sensible default settings."""
+        plt.plot(xs, ys, label=expression)  # type: ignore
+
+        plt.axhline(0, color="black", linewidth=0.8)  # type: ignore
+        plt.axvline(0, color="black", linewidth=0.8)  # type: ignore
+
+        plt.title(expression)  # type: ignore
+
+        plt.grid(True, alpha=0.4)  # type: ignore
+        plt.legend()  # type: ignore
+
+        plt.tight_layout()  # type: ignore
+        plt.show()  # type: ignore
+
+    def repl(self):
+        """Starts an interactive REPL session."""
+        print("=== Desmos Parser REPL ===")
+        print("Type 'exit' or 'quit' to stop.\n")
+
+        variables: dict[str, Any] = {}
+
+        while True:
+            try:
+                expression = input("desmos > ").strip()
+
+                if not expression:
+                    continue
+
+                if expression.lower() in ("exit", "quit"):
+                    print("Exiting REPL.")
+                    break
+
+                try:
+                    result = self.run(expression, variables)
+                    print(f"Result: {result}")
+
+                except Exception as e:
+                    print(
+                        f"[ERROR] Evaluation failed: {e}",
+                        file=sys.stderr,
+                    )
+
+            except (KeyboardInterrupt, EOFError):
+                print("\nExiting REPL.")
+                break
 
 
 if __name__ == "__main__":
-    for expr in valid_exprs[:12]:
-        print(f"Expr: {expr}")
-        lexer = Lexer(expr)
-        tokens = lexer.tokenize()
-        print(f"Tokens: {tokens}")
-        parser = Parser(tokens)
-        ast = parser.parse()
-        print(f"AST: {ast}")
-        print()
+    pipeline = DesmosPipeline(debug=True)
 
-    # expr = "1<=3>5<<2=5>=2"
-    # print(f"Expr: {expr}")
-    # lexer = Lexer(expr)
-    # tokens = lexer.tokenize()
-    # print(f"Tokens: {tokens}")
+    # == Single independent line ==
+    # print(pipeline.run("2 + 3"))
 
-r"""
-\sin \left(x^{2}\right) -> Sin(Exp(Var(x), Lit(2)))
-f\left(x\right)=5 -> Eq(Mult(Var(f), Par(Var(x))), Lit(5))
-y=\frac{d}{dx}\left(\frac{f\left(x\right)^{2}}{x_{1}}\right) -> Eq(Var(y), Mult(Div(Var(d), Mult(Var(d), Var(x)))), Div(Mult(Var(f), Exp(Par(Var(x)), Lit(2))), Subscript(Var(x), Lit(1))))
-x_{n+1}=x_{n}+1 -> Eq(Subscript(Var(x), Add(Var(n) + Lit(1))), Subscript(Var(x), Var(n)) + Lit(1))
-\left(5+t,\ t\right) -> Par(Add(Lit(5), Var(t)), Var(t))
-x+y<5 -> LT(Add(Var(x), Var(y)), Lit(5)) 
-\int_{0}^{x}t^{2}dt -> Integral(Lit(0), Var(x), Exp(Var(x), 2), Mult(Var(d), Var(t)))
-2\cdot 3\cdot 4 -> Mult(Mult(Lit(2), Lit(3)), Lit(4))
-"""
+    # == Independent batch ==
+    # pipeline.run_batch(
+    #     [
+    #         "2 + 3",
+    #         "4 * 5",
+    #         "10 / 2",
+    #         "2 ^ 8",
+    #     ]
+    # )
 
+    # == Multiple lines in one environment ==
+    # with pipeline.env() as env:
+    #     print(env.run("a = 5"))
+    #     print(env.run("b = 10"))
+    #     print(env.run("c = a + b"))
+    #     print(env.run("d = c * 2"))
 
-""""
+    # == Multiple independent environments ==
+    # pipeline.run_env_batch(
+    #     [
+    #         [
+    #             "a = 5",
+    #             "b = 10",
+    #             "c = a + b",
+    #         ],
+    #         [
+    #             "a = 100",
+    #             "b = 200",
+    #             "c = a + b",
+    #         ],
+    #     ]
+    # )
 
-| Precedence | Math Feature | Grammar Method | Behavior / Description |
-|---|---|---|---|
-| 1 (Lowest) | +, - | expr() | Evaluated last. Loops through linear additions. |
-| 2 | *, / | term() | Evaluated next. Groups multiplication items. |
-| 3 | ^ (Power) | power() (New) | Evaluated before standard multiplying. |
-| 4 | Unary -, + | unary() (Optional) | Signs directly attached to a single number (e.g., -5). |
-| 5 (Highest) | Numbers, () | factor() | Evaluated first. The atomic building blocks. |
+    # == Run a whole environment as one batch ==
+    # print(
+    #     pipeline.run_env(
+    #         [
+    #             "x = 2",
+    #             "y = x ^ 2",
+    #             "z = y + x",
+    #         ]
+    #     )
+    # )
 
-* Functions (sin(), log(), sqrt()): Check these inside factor(). A function behaves exactly like a number or a parenthesis group—it wraps a value tightly.
-* Unary Negative (-5): Create an intermediate unary() method between power() and factor(). It checks if the current token is a MINUS. If it is, it consumes it and calls itself, wrapping the result in a UnaryOpNode.
+    # == Sample an expression ==
+    # xs, ys = pipeline.sample(
+    #     "x ^ 2",
+    #     var_name="x",
+    #     x_min=-10,
+    #     x_max=10,
+    #     points=1000,
+    # )
 
-"""
+    # plt.plot(xs, ys)  # type: ignore
+    # plt.show()  # type: ignore
+
+    # == Sample using an environment ==
+    # with pipeline.env() as env:
+    #     env.run("a = 4")
+
+    #     xs, ys = env.run_sample(
+    #         "xsin(ax)",
+    #         var_name="x",
+    #         x_min=-10,
+    #         x_max=10,
+    #         points=1000,
+    #     )
+
+    #     pipeline.plot(
+    #         xs,
+    #         ys,
+    #         expression="xsin(ax)",
+    #     )
+
+    # == REPL ==
+    pipeline.repl()
