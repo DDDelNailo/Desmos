@@ -5,12 +5,9 @@ OPERATORS: set[str] = set("+-*/^=<>")
 OPERATORS_BIG: set[str] = set([">=", "<="])
 PARENTHESES: set[str] = set("()")
 LETTERS: set[str] = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
-STD_IDENTIFIERS: set[str] = set(
+STD_CONSTANTS: set[str] = set(["pi", "e"])
+STD_FUNCTIONS: set[str] = set(
     [
-        # Constants
-        "pi",
-        "e",
-        # Functions
         "sin",
         "cos",
         "tan",
@@ -20,6 +17,7 @@ STD_IDENTIFIERS: set[str] = set(
         "ln",
     ]
 )
+STD_IDENTIFIERS: set[str] = STD_CONSTANTS.union(STD_FUNCTIONS)
 
 
 class TType(Enum):

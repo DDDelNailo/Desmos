@@ -8,6 +8,7 @@ from parser import (
     ParenthesisNode,
     UnaryOpNode,
     VarNode,
+    FuncNode,
     AssignNode,
     SiblingNode,
 )
@@ -51,6 +52,16 @@ class Evaluator:
                 raise TypeError(f"'{var_name}' is not a variable.")
             return var
 
+        if isinstance(node, FuncNode):
+            func_name = node.name
+            if func_name not in self.env:
+                raise NameError(f"Undefined variable or function: '{func_name}'")
+            func = self.env[func_name]
+            arg_val = self.evaluate(node.arg)
+            if callable(func):
+                return func(arg_val)
+            return func * arg_val
+
         if isinstance(node, UnaryOpNode):
             val = self.evaluate(node.operand)
             return self._eval_unary_op(node.op, val)
@@ -62,31 +73,8 @@ class Evaluator:
 
         if isinstance(node, SiblingNode):
             result = 1.0
-            i = 0
-
-            while i < len(node.nodes):
-                current_node = node.nodes[i]
-
-                if (
-                    isinstance(current_node, VarNode)
-                    and i + 1 < len(node.nodes)
-                    and isinstance(node.nodes[i + 1], ParenthesisNode)
-                ):
-                    var_name = current_node.name
-                    var = self.env.get(var_name)
-
-                    if var is not None and callable(var):
-                        parenthesis = node.nodes[i + 1]
-                        assert isinstance(parenthesis, ParenthesisNode)
-                        arg_val = self.evaluate(parenthesis.expr)
-
-                        result *= var(arg_val)
-                        i += 2
-                        continue
-
-                result *= self.evaluate(current_node)
-                i += 1
-
+            for child in node.nodes:
+                result *= self.evaluate(child)
             return result
 
         if isinstance(node, ParenthesisNode):

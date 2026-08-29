@@ -1,4 +1,4 @@
-from lexer import T, TType
+from lexer import T, TType, STD_FUNCTIONS
 
 
 class ASTNode:
@@ -48,6 +48,17 @@ class VarNode(ASTNode):
 
     def __repr__(self) -> str:
         return f"VarNode({self.name})"
+
+
+class FuncNode(ASTNode):
+    """Represents a function call in the AST."""
+
+    def __init__(self, name: str, arg: ASTNode) -> None:
+        self.name: str = name
+        self.arg: ASTNode = arg
+
+    def __repr__(self) -> str:
+        return f"FuncNode({self.name}, {self.arg})"
 
 
 class SiblingNode(ASTNode):
@@ -109,7 +120,7 @@ class Parser:
         return token
 
     def factor(self) -> ASTNode:
-        """Handles highest precedence: numbers and groups."""
+        """Handles highest precedence: numbers, function calls, variables, and groups."""
         token: T = self.curr()
 
         if token.type == TType.NUM:
@@ -117,8 +128,18 @@ class Parser:
             return NumNode(token.value)
 
         if token.type == TType.IDENT:
-            self.consume()
-            return VarNode(token.value)
+            name = self.consume().value
+            if self.curr().type == TType.LPAREN:
+                self.consume()
+                arg = self.additive()
+
+                if self.curr().type != TType.RPAREN:
+                    raise SyntaxError("Missing closing parenthesis")
+
+                self.consume()
+                return FuncNode(name, arg)
+
+            return VarNode(name)
 
         if token.type == TType.LPAREN:
             self.consume()
@@ -138,6 +159,21 @@ class Parser:
         if self.curr().type == TType.POW:
             op_token = self.consume()
             right = self.unary()
+
+            if (
+                isinstance(left, VarNode)
+                and left.name in STD_FUNCTIONS
+                and self.curr().type == TType.LPAREN
+            ):
+                self.consume()
+                arg = self.additive()
+
+                if self.curr().type != TType.RPAREN:
+                    raise SyntaxError("Missing closing parenthesis")
+
+                self.consume()
+                return BinOpNode(FuncNode(left.name, arg), op_token, right)
+
             return BinOpNode(left, op_token, right)
 
         return left
