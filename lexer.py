@@ -5,9 +5,10 @@ OPERATORS: set[str] = set("+-*/^=<>")
 OPERATORS_BIG: set[str] = set([">=", "<="])
 PARENTHESES: set[str] = set("()")
 LETTERS: set[str] = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
-STANDARD_VARIABLES: set[str] = set(["pi", "e"])
-STANDARD_FUNCTIONS: set[str] = set(
+STD_IDENTIFIERS: set[str] = set(
     [
+        "pi",
+        "e",
         "sin",
         "cos",
         "tan",
@@ -143,7 +144,7 @@ class Lexer:
 
         tokens: list[T] = []
         while len(identifier) > 1:
-            if identifier in STANDARD_VARIABLES.union(STANDARD_FUNCTIONS):
+            if identifier in STD_IDENTIFIERS:
                 tokens.append(T(TType.IDENT, identifier))
                 return tokens
 
