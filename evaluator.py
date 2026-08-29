@@ -29,6 +29,8 @@ class Evaluator:
                 "tan": math.tan,
                 "sqrt": math.sqrt,
                 "abs": abs,
+                "log": math.log10,
+                "ln": math.log,
             }
         )
 

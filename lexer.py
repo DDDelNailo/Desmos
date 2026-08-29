@@ -7,13 +7,17 @@ PARENTHESES: set[str] = set("()")
 LETTERS: set[str] = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_")
 STD_IDENTIFIERS: set[str] = set(
     [
+        # Constants
         "pi",
         "e",
+        # Functions
         "sin",
         "cos",
         "tan",
         "sqrt",
         "abs",
+        "log",
+        "ln",
     ]
 )
 

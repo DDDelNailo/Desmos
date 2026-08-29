@@ -342,8 +342,9 @@ if __name__ == "__main__":
     # with pipeline.env() as env:
     #     env.run("a = 4")
 
+    #     expr: str = "sqrt(1 + sin(x)^2)"
     #     xs, ys = env.run_sample(
-    #         "xsin(ax)",
+    #         expr,
     #         var_name="x",
     #         x_min=-10,
     #         x_max=10,
@@ -353,7 +354,7 @@ if __name__ == "__main__":
     #     pipeline.plot(
     #         xs,
     #         ys,
-    #         expression="xsin(ax)",
+    #         expression=expr,
     #     )
 
     # == REPL ==
